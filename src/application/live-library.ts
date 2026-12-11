@@ -6,7 +6,7 @@
 import type { Achievements, Duration, LibrarySnapshot } from '@/domain/game';
 import { type RawData, buildSnapshot } from './build-snapshot';
 import { PrivateLibraryError, TooManyProfilesError } from './errors';
-import type { CriticInfo, OwnedGame, Profile, SteamAccountSource, StoreCatalogSource } from './ports';
+import type { CriticInfo, Profile, SteamAccountSource, StoreCatalogSource } from './ports';
 
 export const MAX_PROFILES = 6;
 /** Achievements cost one request per game: only the most-played ones are fetched. */
@@ -23,18 +23,17 @@ export interface LiveDeps {
   steam: SteamAccountSource;
   store: StoreCatalogSource;
   catalog: Catalog;
-  concurrency?: number;
 }
 
 const STEAM_ID = /^7656119\d{10}$/;
 export const isSteamId = (s: string) => STEAM_ID.test(s);
 
-/** Free text ("url, url\nvanity") → resolved SteamIDs (first one is "you"). */
-export async function resolveProfileInput(steam: SteamAccountSource, input: string): Promise<string[]> {
+/** Free text ("url, url\nvanity") → resolved profiles (first one is "you"). */
+export async function resolveProfileInput(steam: SteamAccountSource, input: string): Promise<Profile[]> {
   const refs = [...new Set(input.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))];
   if (!refs.length) return [];
   if (refs.length > MAX_PROFILES) throw new TooManyProfilesError(MAX_PROFILES);
-  return (await steam.resolveProfiles(refs)).map((p) => p.steamId);
+  return steam.resolveProfiles(refs);
 }
 
 export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string[]): Promise<LibrarySnapshot> {
@@ -63,12 +62,12 @@ export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string
   const [items, tagNames, achievements] = await Promise.all([
     store.items(allIds),
     store.tagNames(),
-    fetchAchievements(steam, me.steamId, mostPlayed, deps.concurrency ?? 10),
+    steam.achievements(me.steamId, mostPlayed),
   ]);
 
   const snap = buildSnapshot({
     libraries,
-    achievements,
+    achievements: Object.fromEntries(Object.entries(achievements).filter((e): e is [string, Achievements] => e[1] != null)),
     store: Object.fromEntries(items.map((it) => [String(it.appId), it])),
     tagNames: Object.fromEntries(Object.entries(tagNames).map(([k, v]) => [String(k), v])),
     critic: catalog.critic as Record<string, CriticInfo>,
@@ -76,18 +75,4 @@ export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string
     familyPlaytime: {},
   });
   return { ...snap, hiddenProfiles: profiles.filter((_, i) => !owned[i]).map((p) => p.name) };
-}
-
-async function fetchAchievements(steam: SteamAccountSource, steamId: string, games: OwnedGame[], concurrency: number) {
-  const out: Record<string, Achievements> = {};
-  let next = 0;
-  const worker = async () => {
-    while (next < games.length) {
-      const g = games[next++];
-      const a = await steam.achievements(steamId, g.appId, g.lastPlayed).catch(() => null);
-      if (a) out[String(g.appId)] = a;
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(concurrency, games.length) }, worker));
-  return out;
 }

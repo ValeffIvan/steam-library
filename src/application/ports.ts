@@ -2,6 +2,8 @@
  * Ports: what the application needs from the outside world.
  * Infrastructure provides adapters; use cases depend only on these interfaces.
  */
+import type { Achievements } from '@/domain/game';
+
 export interface OwnedGame {
   appId: number;
   name: string;
@@ -20,10 +22,11 @@ export interface SteamAccountSource {
   /** null when the profile's game list is private. */
   ownedGames(steamId: string): Promise<OwnedGame[] | null>;
   /**
-   * null when the game has no achievements or stats are private.
-   * `lastPlayed` only changes when you play, so caches can key on it.
+   * Achievements for several games (appId → result; null when the game has none
+   * or stats are private). `lastPlayed` only changes when you play, so caches
+   * can skip games that weren't played since they were last fetched.
    */
-  achievements(steamId: string, appId: number, lastPlayed: number): Promise<{ unlocked: number; total: number } | null>;
+  achievements(steamId: string, games: ReadonlyArray<{ appId: number; lastPlayed: number }>): Promise<Record<string, Achievements | null>>;
 }
 
 export interface StoreItem {
@@ -57,3 +60,16 @@ export interface CriticInfo {
 export interface CriticSource {
   info(appId: number): Promise<CriticInfo | null>;
 }
+
+/** Persistent key-value storage (Redis in production, memory in dev/tests). */
+export interface KeyValueStore {
+  get<T>(key: string): Promise<T | null>;
+  set(key: string, value: unknown, ttlSeconds: number): Promise<void>;
+  /** Values of several fields of a hash, in order (null when missing). */
+  hgetMany<T>(key: string, fields: readonly string[]): Promise<Array<T | null>>;
+  hgetAll<T>(key: string): Promise<Record<string, T>>;
+  hsetMany(key: string, entries: Record<string, unknown>, ttlSeconds: number): Promise<void>;
+}
+
+/** Runs work after the response is sent (background refresh). */
+export type Defer = (task: () => Promise<unknown>) => void;

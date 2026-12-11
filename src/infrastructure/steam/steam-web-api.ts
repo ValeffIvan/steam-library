@@ -2,11 +2,13 @@
  * Adapter: Steam Web API (keyed, read-only).
  */
 import { ProfileNotFoundError } from '@/application/errors';
+import type { Achievements } from '@/domain/game';
 import { z } from 'zod';
 import type { OwnedGame, Profile, SteamAccountSource } from '@/application/ports';
 import { getJson } from '../http/http-client';
 
 const API = 'https://api.steampowered.com';
+const ACH_CONCURRENCY = 10;
 const STEAM_ID = /^7656119\d{10}$/;
 const VANITY = /^[A-Za-z0-9_-]{2,32}$/;
 
@@ -86,7 +88,20 @@ export class SteamWebApi implements SteamAccountSource {
     }));
   }
 
-  async achievements(steamId: string, appId: number): Promise<{ unlocked: number; total: number } | null> {
+  async achievements(steamId: string, games: ReadonlyArray<{ appId: number }>): Promise<Record<string, Achievements | null>> {
+    const out: Record<string, Achievements | null> = {};
+    let next = 0;
+    const worker = async () => {
+      while (next < games.length) {
+        const { appId } = games[next++];
+        out[String(appId)] = await this.achievementsOf(steamId, appId).catch(() => null);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(ACH_CONCURRENCY, games.length) }, worker));
+    return out;
+  }
+
+  private async achievementsOf(steamId: string, appId: number): Promise<Achievements | null> {
     // 400 = the game has no stats; 403 here = private stats for that game.
     const r = await getJson(
       this.url('ISteamUserStats/GetPlayerAchievements/v1/', { steamid: steamId, appid: appId }),
@@ -95,6 +110,7 @@ export class SteamWebApi implements SteamAccountSource {
     );
     const list = r?.playerstats?.achievements;
     if (!list?.length) return null;
-    return { unlocked: list.filter((a) => a.achieved === 1).length, total: list.length };
+    return { unlocked: list.filter((x) => x.achieved === 1).length, total: list.length };
   }
+
 }

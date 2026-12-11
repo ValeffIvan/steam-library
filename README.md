@@ -9,7 +9,7 @@ Pegás tu perfil de Steam, o el de toda tu familia, y ves la biblioteca combinad
 
 Tiene filtros por tipo, modo (cooperativo, pantalla compartida…), etiquetas, duración y puntaje, y vistas listas: *Qué jugar*, *Cortos y buenos*, *Con amigos*, *Cerca del platino*.
 
-No hay login ni base de datos: cada biblioteca se consulta en el momento a la API de Steam y se cachea unos minutos en memoria.
+No hay login. Los datos salen de la API de Steam y se guardan en Redis: la segunda visita es instantánea y a Steam solo se le pide lo que cambió.
 
 ## Desarrollo
 
@@ -43,8 +43,8 @@ src/
 ```
 
 - **Dependencias.** Van hacia adentro: `domain` no conoce Next ni Steam.
-- **Datos públicos y personales.** Los datos que son iguales para todos (Metacritic, géneros, duraciones) viven en `src/infrastructure/catalog/*.json`. Los datos personales no se guardan nunca.
-- **Caché.** La tienda se cachea por juego (24 h) y se comparte entre visitantes. Cada biblioteca se cachea 20 min. Para escalar a varias instancias, se cambia `TtlCache` por Redis/KV con la misma interfaz.
+- **Almacenamiento.** Los datos públicos que son iguales para todos (Metacritic, géneros, duraciones) viven en `src/infrastructure/catalog/*.json`. Lo que se trae de Steam (tienda, juegos de cada perfil, logros) se guarda en Upstash Redis, o en memoria si no está configurado. Al volver, la página carga al instante y refresca en segundo plano solo lo que cambió.
+- **Consultas mínimas.** Los logros se vuelven a pedir solo si jugaste ese juego desde la última vez. La tienda se refresca cada 3 días y se comparte entre todos los visitantes. La lista de juegos se muestra guardada y se actualiza en segundo plano cada 15 min.
 - **Filtros.** Viven en la URL: los links se pueden compartir y el servidor filtra y pagina.
 
 ## Seguridad

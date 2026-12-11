@@ -13,7 +13,7 @@ const steam: SteamAccountSource = {
   ownedGames: async (id) => (id === HIDDEN ? null : id === ME
     ? [{ appId: 10, name: 'A', playtimeMinutes: 300, lastPlayed: 1 }, { appId: 20, name: 'B', playtimeMinutes: 0, lastPlayed: 0 }]
     : [{ appId: 20, name: 'B', playtimeMinutes: 50, lastPlayed: 1 }, { appId: 30, name: 'C', playtimeMinutes: 0, lastPlayed: 0 }]),
-  achievements: async (_id, appId) => (appId === 10 ? { unlocked: 5, total: 5 } : null),
+  achievements: async (_id, games) => Object.fromEntries(games.map((g) => [String(g.appId), g.appId === 10 ? { unlocked: 5, total: 5 } : null])),
 };
 const item = (appId: number): StoreItem => ({
   appId, name: `Game ${appId}`, type: 0, visible: true, percentPositive: 90, reviewCount: 5000, reviewLabel: null,
@@ -55,15 +55,42 @@ describe('TtlCache', () => {
   });
 });
 
-describe('CachedSteamAccount', () => {
-  it('asks Steam for achievements only when the game was played again', async () => {
-    const { CachedSteamAccount } = await import('@/infrastructure/steam/cached-steam-account');
-    let calls = 0;
-    const cached = new CachedSteamAccount({ ...steam, achievements: async () => { calls++; return { unlocked: 1, total: 2 }; } });
-    await cached.achievements(ME, 10, 100);
-    await cached.achievements(ME, 10, 100);
-    expect(calls).toBe(1);
-    await cached.achievements(ME, 10, 200); // played since
-    expect(calls).toBe(2);
+describe('persistence', () => {
+  it('asks Steam for achievements only for games played since last time', async () => {
+    const { PersistentSteamAccount } = await import('@/infrastructure/steam/persistent-steam-account');
+    const { MemoryKV } = await import('@/infrastructure/kv/memory-kv');
+    const asked: number[] = [];
+    const acct = new PersistentSteamAccount({
+      ...steam,
+      achievements: async (_id, games) => { asked.push(...games.map((g) => g.appId)); return Object.fromEntries(games.map((g) => [String(g.appId), { unlocked: 1, total: 2 }])); },
+    }, new MemoryKV(), () => {});
+    await acct.achievements(ME, [{ appId: 10, lastPlayed: 100 }, { appId: 20, lastPlayed: 5 }]);
+    const again = await acct.achievements(ME, [{ appId: 10, lastPlayed: 200 }, { appId: 20, lastPlayed: 5 }]);
+    expect(asked).toEqual([10, 20, 10]);
+    expect(again['20']).toEqual({ unlocked: 1, total: 2 });
+  });
+
+  it('serves saved owned games instantly and refreshes stale ones in the background', async () => {
+    const { PersistentSteamAccount } = await import('@/infrastructure/steam/persistent-steam-account');
+    const { MemoryKV } = await import('@/infrastructure/kv/memory-kv');
+    const kv = new MemoryKV();
+    await kv.set(`owned:${ME}`, { at: 0, v: [{ appId: 1, name: 'Viejo', playtimeMinutes: 0, lastPlayed: 0 }] }, 3600);
+    const deferred: Array<() => Promise<unknown>> = [];
+    const acct = new PersistentSteamAccount(steam, kv, (t) => deferred.push(t));
+    const games = await acct.ownedGames(ME);
+    expect(games?.[0].name).toBe('Viejo');
+    expect(deferred).toHaveLength(1);
+    await deferred[0]();
+    expect((await acct.ownedGames(ME))?.map((g) => g.appId)).toEqual([10, 20]);
+  });
+
+  it('shares store data across visitors and only fetches unknown apps', async () => {
+    const { CachedStoreCatalog } = await import('@/infrastructure/steam/cached-store-catalog');
+    const { MemoryKV } = await import('@/infrastructure/kv/memory-kv');
+    const fetched: number[][] = [];
+    const cat = new CachedStoreCatalog({ ...store, items: async (ids) => { fetched.push([...ids]); return ids.map(item); } }, new MemoryKV(), () => {});
+    await cat.items([1, 2]);
+    await cat.items([2, 3]);
+    expect(fetched).toEqual([[1, 2], [3]]);
   });
 });

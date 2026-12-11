@@ -259,3 +259,7 @@ body.no-scroll { overflow: hidden; }
 .eyebrow__home { color: var(--mut); margin-right: 10px; text-transform: none; letter-spacing: 0; }
 .eyebrow__home:hover { color: var(--tx); }
 .notice { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: rgb(251 191 36 / .12); border: 1px solid rgb(251 191 36 / .4); color: #fde68a; max-width: 760px; }
+.resume { margin-top: 24px; display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border-radius: var(--r); background: var(--grad); color: #fff; box-shadow: 0 10px 30px -12px rgb(124 92 255 / .8); transition: transform .15s var(--ease); }
+.resume:hover { transform: translateY(-1px); }
+.resume__label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .85; }
+.resume__name { font-family: var(--font-display); font-size: 18px; font-weight: 700; }
