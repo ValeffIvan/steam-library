@@ -10,16 +10,17 @@ import type { LibraryQuery } from '@/domain/library-query';
 import { TtlCache } from '@/infrastructure/cache/ttl-cache';
 import { catalog } from '@/infrastructure/catalog';
 import { loadSteamKey } from '@/infrastructure/config';
+import { CachedSteamAccount } from '@/infrastructure/steam/cached-steam-account';
 import { CachedStoreCatalog } from '@/infrastructure/steam/cached-store-catalog';
 import { SteamStoreCatalog } from '@/infrastructure/steam/store-catalog';
 import { SteamWebApi } from '@/infrastructure/steam/steam-web-api';
 
-let steam: SteamWebApi | null = null;
-function steamApi(): SteamWebApi {
+let steam: CachedSteamAccount | null = null;
+function steamApi(): CachedSteamAccount {
   if (!steam) {
     const key = loadSteamKey();
     if (!key) throw new Error('Falta STEAM_API_KEY en el servidor.');
-    steam = new SteamWebApi(key);
+    steam = new CachedSteamAccount(new SteamWebApi(key));
   }
   return steam;
 }

@@ -6,11 +6,13 @@
 import type { Achievements, Duration, LibrarySnapshot } from '@/domain/game';
 import { type RawData, buildSnapshot } from './build-snapshot';
 import { PrivateLibraryError, TooManyProfilesError } from './errors';
-import type { CriticInfo, Profile, SteamAccountSource, StoreCatalogSource } from './ports';
+import type { CriticInfo, OwnedGame, Profile, SteamAccountSource, StoreCatalogSource } from './ports';
 
 export const MAX_PROFILES = 6;
 /** Achievements cost one request per game: only the most-played ones are fetched. */
 export const MAX_ACHIEVEMENT_GAMES = 250;
+/** Barely-opened games almost never have achievements worth showing. */
+const MIN_MINUTES_FOR_ACHIEVEMENTS = 15;
 
 export interface Catalog {
   critic: Readonly<Record<string, CriticInfo>>;
@@ -55,8 +57,8 @@ export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string
   });
 
   const allIds = [...new Set(Object.values(libraries.owned).flat().map((g) => g.appId))];
-  const mostPlayed = owned[0].filter((g) => g.playtimeMinutes > 0)
-    .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, MAX_ACHIEVEMENT_GAMES).map((g) => g.appId);
+  const mostPlayed = owned[0].filter((g) => g.playtimeMinutes >= MIN_MINUTES_FOR_ACHIEVEMENTS)
+    .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, MAX_ACHIEVEMENT_GAMES);
 
   const [items, tagNames, achievements] = await Promise.all([
     store.items(allIds),
@@ -76,16 +78,16 @@ export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string
   return { ...snap, hiddenProfiles: profiles.filter((_, i) => !owned[i]).map((p) => p.name) };
 }
 
-async function fetchAchievements(steam: SteamAccountSource, steamId: string, appIds: number[], concurrency: number) {
+async function fetchAchievements(steam: SteamAccountSource, steamId: string, games: OwnedGame[], concurrency: number) {
   const out: Record<string, Achievements> = {};
   let next = 0;
   const worker = async () => {
-    while (next < appIds.length) {
-      const appId = appIds[next++];
-      const a = await steam.achievements(steamId, appId).catch(() => null);
-      if (a) out[String(appId)] = a;
+    while (next < games.length) {
+      const g = games[next++];
+      const a = await steam.achievements(steamId, g.appId, g.lastPlayed).catch(() => null);
+      if (a) out[String(g.appId)] = a;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, appIds.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(concurrency, games.length) }, worker));
   return out;
 }

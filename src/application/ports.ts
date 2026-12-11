@@ -19,8 +19,11 @@ export interface SteamAccountSource {
   resolveProfiles(profileRefs: readonly string[]): Promise<Profile[]>;
   /** null when the profile's game list is private. */
   ownedGames(steamId: string): Promise<OwnedGame[] | null>;
-  /** null when the game has no achievements or stats are private. */
-  achievements(steamId: string, appId: number): Promise<{ unlocked: number; total: number } | null>;
+  /**
+   * null when the game has no achievements or stats are private.
+   * `lastPlayed` only changes when you play, so caches can key on it.
+   */
+  achievements(steamId: string, appId: number, lastPlayed: number): Promise<{ unlocked: number; total: number } | null>;
 }
 
 export interface StoreItem {

@@ -54,3 +54,16 @@ describe('TtlCache', () => {
     expect(c.get('a')).toBeUndefined();
   });
 });
+
+describe('CachedSteamAccount', () => {
+  it('asks Steam for achievements only when the game was played again', async () => {
+    const { CachedSteamAccount } = await import('@/infrastructure/steam/cached-steam-account');
+    let calls = 0;
+    const cached = new CachedSteamAccount({ ...steam, achievements: async () => { calls++; return { unlocked: 1, total: 2 }; } });
+    await cached.achievements(ME, 10, 100);
+    await cached.achievements(ME, 10, 100);
+    expect(calls).toBe(1);
+    await cached.achievements(ME, 10, 200); // played since
+    expect(calls).toBe(2);
+  });
+});
