@@ -3,7 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { Game } from '@/domain/game';
 import { DEFAULT_LIMIT, DEFAULT_QUERY, type LibraryQuery, VIEWS, type ViewId, viewDef } from '@/domain/library-query';
-import { STATUS_LABEL, compact, formatInt, playtime, tier } from '../format';
+import { STATUS_LABEL, compact, formatInt, hours, playtime, tier } from '../format';
 import { toSummary } from '../game-summary';
 import { OpenGame } from './GamePanel';
 import { href, withChange } from '../query-params';
@@ -53,7 +53,8 @@ export function ActiveFilters({ query, me }: { query: LibraryQuery; me: string }
 
 export function countActive(q: LibraryQuery): number {
   return q.status.length + q.genres.length + q.modes.length + q.tags.length + q.owners.length
-    + (q.q ? 1 : 0) + (q.minScore ? 1 : 0);
+    + (q.minScore ? 1 : 0)
+    + (q.minReviews !== DEFAULT_QUERY.minReviews ? 1 : 0) + (q.includeNonGames ? 1 : 0);
 }
 
 export function GameTable({ games, me, owners }: { games: Game[]; me: string; owners: readonly string[] }) {
@@ -64,7 +65,7 @@ export function GameTable({ games, me, owners }: { games: Game[]; me: string; ow
           <tr>
             <th scope="col" className="num">#</th><th scope="col"><span className="sr-only">Portada</span></th><th scope="col">Juego</th>
             <th scope="col" className="num">Puntaje</th><th scope="col" className="num">Steam</th><th scope="col" className="num">Meta</th>
-<th scope="col" className="num">Tus horas</th><th scope="col" className="num">Logros</th>
+<th scope="col" className="num">Historia</th><th scope="col" className="num">Tus horas</th><th scope="col" className="num">Logros</th>
             <th scope="col">Estado</th><th scope="col">Dueños</th>
           </tr>
         </thead>
@@ -80,6 +81,7 @@ export function GameTable({ games, me, owners }: { games: Game[]; me: string; ow
               <td className="num">{g.score != null ? <span className="pill-score" data-tier={tier(g.score)}>{Math.round(g.score)}</span> : '—'}</td>
               <td className="num">{g.steamPercent != null ? `${g.steamPercent}%` : '—'}<div className="muted small">{compact(g.reviewCount)}</div></td>
               <td className="num" data-tier={tier(g.metacritic)}>{g.metacritic ?? '—'}</td>
+              <td className="num">{hours(g.duration?.main ?? null)}</td>
               <td className="num">{playtime(g.playtimeMinutes)}</td>
               <td className="num">{g.achievements ? `${g.achievements.unlocked}/${g.achievements.total}` : '—'}</td>
               <td><span className="status status--inline" data-status={g.status}>{STATUS_LABEL[g.status]}</span></td>

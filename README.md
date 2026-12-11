@@ -3,6 +3,7 @@
 Pegás tu perfil de Steam, o el de toda tu familia, y ves la biblioteca combinada, ordenada por lo que vale la pena jugar. Cada juego muestra:
 - reseñas de Steam;
 - Metacritic (se busca en vivo y queda guardado para todos);
+- cuánto dura cada juego (IGDB, opcional: hace falta una app gratis de Twitch, ver abajo);
 - ficha de cada juego con jugadores en este momento, precio y links (Steam, Metacritic, HowLongToBeat);
 - tu tiempo jugado y tus logros;
 - de quién es.
@@ -54,3 +55,12 @@ src/
 - **Entrada.** Toda la entrada se valida: SteamIDs con regex, como mucho 6 perfiles, y query params con allowlists y topes. Una URL mal formada nunca rompe la página.
 - **HTTP saliente.** Solo HTTPS a hosts de Steam permitidos, sin redirects, con timeout, reintentos y throttle.
 - **Imágenes.** Pasan por `/_next/image`, que solo acepta rutas de apps de los CDN de Steam.
+
+## Duraciones (opcional)
+
+Las horas para terminar cada juego salen de [IGDB](https://api-docs.igdb.com/), la base de juegos de Twitch (API oficial y gratis).
+1. Entrá a https://dev.twitch.tv/console con tu cuenta de Twitch (hace falta tener activada la verificación en dos pasos).
+2. *Register Your Application*: cualquier nombre, OAuth Redirect URL `http://localhost`, categoría *Application Integration*, tipo *Confidential*.
+3. Copiá el *Client ID*, generá un *Client Secret* y cargalos en Vercel como `IGDB_CLIENT_ID` e `IGDB_CLIENT_SECRET`.
+
+Sin esas variables el sitio funciona igual, solo que sin duraciones.

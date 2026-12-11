@@ -4,8 +4,8 @@ import { TtlCache } from '../cache/ttl-cache';
 const DAY_S = 24 * 60 * 60;
 /** Metacritic and genres barely change: an app is looked up again after a month. */
 const STALE_MS = 30 * DAY_S * 1000;
-/** Background lookups per visit (Steam allows ~1 every 1.5 s, so ~35 s of work). */
-export const WARM_PER_VISIT = 25;
+/** Background lookups per visit (Steam allows ~1 every 1.5 s, so ~45 s of work). */
+export const WARM_PER_VISIT = 30;
 
 type Entry = { at: number; v: AppDetails | null };
 const HASH = 'app';
@@ -18,6 +18,7 @@ export class CachedAppInfo implements AppInfo {
   private readonly mem = new TtlCache<number, Entry>(60_000, 60 * 60 * 1000);
   private readonly players = new TtlCache<number, number | null>(5_000, 10 * 60 * 1000);
   private warming = false;
+  version = 0;
   private pausedUntil = 0;
 
   constructor(
@@ -78,6 +79,7 @@ export class CachedAppInfo implements AppInfo {
     }
     const e: Entry = { at: Date.now(), v };
     this.mem.set(appId, e);
+    this.version++;
     await this.kv.hsetMany(HASH, { [appId]: e }, 365 * DAY_S);
     return e;
   }

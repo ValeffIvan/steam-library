@@ -7,7 +7,7 @@
  */
 import type { z } from 'zod';
 
-const ALLOWED_HOSTS = new Set(['api.steampowered.com', 'store.steampowered.com']);
+const ALLOWED_HOSTS = new Set(['api.steampowered.com', 'store.steampowered.com', 'api.igdb.com', 'id.twitch.tv']);
 
 export class HttpError extends Error {
   constructor(public readonly status: number, url: string) {
@@ -17,7 +17,7 @@ export class HttpError extends Error {
 }
 
 export function redact(url: string): string {
-  return url.replace(/([?&](?:key|access_token)=)[^&]+/gi, '$1***');
+  return url.replace(/([?&](?:key|access_token|client_secret)=)[^&]+/gi, '$1***');
 }
 
 export interface RequestOptions {
@@ -25,12 +25,17 @@ export interface RequestOptions {
   retries?: number;
   /** Status codes treated as "no data" (returns null instead of throwing). */
   emptyOn?: number[];
+  /** For POST APIs (IGDB). Secrets go in headers or the body, never in the URL. */
+  method?: 'GET' | 'POST';
+  body?: string;
+  headers?: Record<string, string>;
 }
 
 const lastCall = new Map<string, number>();
 const minSpacingMs = new Map<string, number>([
   ['api.steampowered.com', 25], // starts ≤40 req/s; responses overlap
   ['store.steampowered.com', 1400], // appdetails is limited to ~200 requests / 5 min
+  ['api.igdb.com', 260], // 4 requests / second
 ]);
 const hostQueues = new Map<string, Promise<void>>();
 
@@ -62,7 +67,9 @@ export async function getJson<S extends z.ZodTypeAny>(
     let res: Response;
     try {
       res = await fetch(parsed, {
-        headers: { 'User-Agent': 'steam-library/1.0', Accept: 'application/json' },
+        method: opts.method ?? 'GET',
+        body: opts.body,
+        headers: { 'User-Agent': 'steam-library/1.0', Accept: 'application/json', ...opts.headers },
         signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
         redirect: 'error',
         cache: 'no-store',

@@ -2,7 +2,7 @@
  * Ports: what the application needs from the outside world.
  * Infrastructure provides adapters; use cases depend only on these interfaces.
  */
-import type { Achievements } from '@/domain/game';
+import type { Achievements, Duration } from '@/domain/game';
 
 export interface OwnedGame {
   appId: number;
@@ -81,6 +81,13 @@ export interface AppInfo {
   known(appIds: readonly number[]): Promise<Record<string, AppDetails>>;
   /** Looks up some of these (in order) after the response; each one only once ever. */
   warm(appIds: readonly number[]): void;
+  /** Changes every time something new is learned (cheap way to know a snapshot is outdated). */
+  readonly version: number;
+}
+
+/** How long games take, for many apps at once (appId → duration; unknown apps are left out). */
+export interface DurationSource {
+  durations(appIds: readonly number[]): Promise<Record<string, Duration>>;
 }
 
 /** Persistent key-value storage (Redis in production, memory in dev/tests). */

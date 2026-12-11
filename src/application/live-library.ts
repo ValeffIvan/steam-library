@@ -5,9 +5,9 @@
  * once per game for everyone, slowly, in the background.
  */
 import type { Achievements, LibrarySnapshot } from '@/domain/game';
-import { type RawData, buildSnapshot } from './build-snapshot';
+import { type RawData, buildSnapshot, missingDetails } from './build-snapshot';
 import { PrivateLibraryError, TooManyProfilesError } from './errors';
-import type { AppInfo, Profile, SteamAccountSource, StoreCatalogSource } from './ports';
+import type { AppInfo, DurationSource, Profile, SteamAccountSource, StoreCatalogSource } from './ports';
 
 export const MAX_PROFILES = 6;
 /** Achievements cost one request per game: only the most-played ones are fetched. */
@@ -19,6 +19,7 @@ export interface LiveDeps {
   steam: SteamAccountSource;
   store: StoreCatalogSource;
   appInfo: AppInfo;
+  durations: DurationSource;
 }
 
 const STEAM_ID = /^7656119\d{10}$/;
@@ -36,7 +37,7 @@ export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string
   const ids = [...new Set(steamIds)].filter(isSteamId);
   if (!ids.length) throw new Error('Sin perfiles');
   if (ids.length > MAX_PROFILES) throw new TooManyProfilesError(MAX_PROFILES);
-  const { steam, store, appInfo } = deps;
+  const { steam, store, appInfo, durations } = deps;
 
   const profiles: Profile[] = await steam.resolveProfiles(ids);
   const me = profiles[0];
@@ -55,16 +56,14 @@ export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string
   const mostPlayed = owned[0].filter((g) => g.playtimeMinutes >= MIN_MINUTES_FOR_ACHIEVEMENTS)
     .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, MAX_ACHIEVEMENT_GAMES);
 
-  const [items, tagNames, achievements, details] = await Promise.all([
+  const [items, tagNames, achievements, details, times] = await Promise.all([
     store.items(allIds),
     store.tagNames(),
     steam.achievements(me.steamId, mostPlayed),
     appInfo.known(allIds),
+    // Optional extra: a failure here must never break the library.
+    durations.durations(allIds).catch(() => ({})),
   ]);
-
-  // Games nobody looked up yet: the most reviewed first (those are the ones with Metacritic).
-  appInfo.warm(items.filter((it) => it.type === 0 && !details[String(it.appId)])
-    .sort((a, b) => b.reviewCount - a.reviewCount).map((it) => it.appId));
 
   const snap = buildSnapshot({
     libraries,
@@ -72,7 +71,9 @@ export async function loadLiveSnapshot(deps: LiveDeps, steamIds: readonly string
     store: Object.fromEntries(items.map((it) => [String(it.appId), it])),
     tagNames: Object.fromEntries(Object.entries(tagNames).map(([k, v]) => [String(k), v])),
     details,
+    durations: times,
     familyPlaytime: {},
   });
+  appInfo.warm(missingDetails(snap, details));
   return { ...snap, hiddenProfiles: profiles.filter((_, i) => !owned[i]).map((p) => p.name) };
 }

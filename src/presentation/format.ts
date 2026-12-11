@@ -33,6 +33,11 @@ export function playtime(minutes: number): string {
   return `${h >= 100 ? Math.round(h) : h.toFixed(1).replace('.0', '').replace('.', ',')} h`;
 }
 
+export function hours(h: number | null | undefined): string {
+  if (h == null) return '—';
+  return `${String(h).replace('.', ',')} h`;
+}
+
 const rtf = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
 /** Unix seconds → "hace 3 días", "el mes pasado"… */
 export function lastPlayed(unixSeconds: number, now = Date.now()): string {

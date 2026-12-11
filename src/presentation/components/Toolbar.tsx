@@ -2,6 +2,7 @@
 import type { LibraryQuery, SortKey } from '@/domain/library-query';
 import { href, withChange } from '../query-params';
 import { useNav } from './navigation';
+import { SearchBox } from './SearchBox';
 
 export type Layout = 'grid' | 'list';
 
@@ -9,6 +10,8 @@ const SORT_LABEL: Record<SortKey, string> = {
   score: 'Mejor puntaje',
   popular: 'Más populares',
   critic: 'Mejor Metacritic',
+  shortest: 'Más cortos primero',
+  longest: 'Más largos primero',
   hours: 'Más horas jugadas',
   recent: 'Jugados hace poco',
   completion: 'Más cerca del 100%',
@@ -29,8 +32,10 @@ export function Toolbar({ query, sort, layout, activeCount }: { query: LibraryQu
   };
   return (
     <div className="toolbar__actions">
-      <button type="button" className="btn btn--ghost mobile-only" onClick={() => setFiltersOpen(true)}>
-        Filtros{activeCount ? ` (${activeCount})` : ''}
+      <SearchBox query={query} />
+      <button type="button" className="btn btn--filters" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog" data-active={activeCount > 0 || undefined}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+        Filtros{activeCount ? <span className="btn__badge">{activeCount}</span> : null}
       </button>
       <label className="sr-only" htmlFor="sort">Ordenar por</label>
       <select id="sort" className="input input--auto" value={sort}

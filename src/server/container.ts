@@ -5,6 +5,7 @@
 import 'server-only';
 import { after } from 'next/server';
 import { browseLibrary } from '@/application/browse-library';
+import { applyDetails } from '@/application/build-snapshot';
 import { loadLiveSnapshot, resolveProfileInput } from '@/application/live-library';
 import type { Defer, KeyValueStore } from '@/application/ports';
 import type { LibrarySnapshot } from '@/domain/game';
@@ -12,7 +13,9 @@ import type { LibraryQuery } from '@/domain/library-query';
 import { TtlCache } from '@/infrastructure/cache/ttl-cache';
 import { SteamAppDetails, SteamPlayerCount } from '@/infrastructure/steam/app-details';
 import { CachedAppInfo } from '@/infrastructure/steam/cached-app-info';
-import { loadSteamKey } from '@/infrastructure/config';
+import { loadIgdb, loadSteamKey } from '@/infrastructure/config';
+import { CachedDurations, noDurations } from '@/infrastructure/igdb/cached-durations';
+import { IgdbDurations } from '@/infrastructure/igdb/igdb-durations';
 import { MemoryKV } from '@/infrastructure/kv/memory-kv';
 import { UpstashKV } from '@/infrastructure/kv/upstash-kv';
 import { CachedStoreCatalog } from '@/infrastructure/steam/cached-store-catalog';
@@ -42,16 +45,31 @@ function steamApi(): PersistentSteamAccount {
 }
 
 const store = new CachedStoreCatalog(new SteamStoreCatalog(), kv, defer);
+const igdb = loadIgdb();
+// Optional: game durations only when IGDB (Twitch) credentials are configured.
+const durations = igdb ? new CachedDurations(new IgdbDurations(igdb.clientId, igdb.clientSecret), kv, defer) : noDurations;
 const appInfo = new CachedAppInfo(new SteamAppDetails(), new SteamPlayerCount(), kv, defer);
 // Built libraries stay in memory briefly so filter changes are instant.
-const libraries = new TtlCache<string, LibrarySnapshot>(300, 5 * 60 * 1000);
+type Built = { snap: LibrarySnapshot; version: number };
+const libraries = new TtlCache<string, Built>(300, 5 * 60 * 1000);
 
 export const library = {
   resolve: (input: string) => resolveProfileInput(steamApi(), input),
   browse: async (steamIds: readonly string[], query: LibraryQuery) => {
-    const snap = await libraries.getOrLoad(steamIds.join('-'), () =>
-      loadLiveSnapshot({ steam: steamApi(), store, appInfo }, steamIds));
-    return browseLibrary(snap, query);
+    const built = await libraries.getOrLoad(steamIds.join('-'), async () => {
+      const version = appInfo.version;
+      return { snap: await loadLiveSnapshot({ steam: steamApi(), store, appInfo, durations }, steamIds), version };
+    });
+    // Metacritic found since (in the background or by opening a game): show it now.
+    if (built.version !== appInfo.version) {
+      built.version = appInfo.version;
+      const details = await appInfo.known(built.snap.games.map((g) => g.appId));
+      built.snap = applyDetails(built.snap, details);
+    }
+    // Keeps filling in Metacritic while people browse (one batch at a time, each game only once).
+    appInfo.warm(built.snap.games.filter((g) => !g.isNonGame && g.metacritic == null)
+      .sort((a, b) => b.reviewCount - a.reviewCount).map((g) => g.appId));
+    return browseLibrary(built.snap, query);
   },
 };
 

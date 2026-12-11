@@ -3,7 +3,7 @@
  * Pure: everything it needs is passed in.
  */
 import {
-  type Achievements, type Game, GENRES, type Genre, type LibrarySnapshot, type PlayMode,
+  type Achievements, type Duration, type Game, GENRES, type Genre, type LibrarySnapshot, type PlayMode,
   derivePlayStatus,
 } from '@/domain/game';
 import { adjustedSteamScore, combinedScore } from '@/domain/scoring';
@@ -22,6 +22,7 @@ export interface RawData {
   tagNames: Record<string, string>;
   /** Per-app details known so far (Metacritic, genres); grows as people look games up. */
   details: Record<string, AppDetails>;
+  durations: Record<string, Duration>;
   /** Hours on family-shared games are not in the API; kept from earlier syncs. */
   familyPlaytime: Record<string, { playtimeMinutes: number; lastPlayed: number }>;
 }
@@ -96,6 +97,7 @@ export function buildSnapshot(raw: RawData, now: Date = new Date()): LibrarySnap
       isNonGame: !s || s.type !== 0 || NON_GAME.test(name),
       imageUrl: s?.imageUrl ?? null,
       achievements,
+      duration: raw.durations[key] ?? null,
       status: derivePlayStatus(playtimeMinutes, achievements),
     });
   }
@@ -106,4 +108,26 @@ export function buildSnapshot(raw: RawData, now: Date = new Date()): LibrarySnap
     owners: [me, ...raw.libraries.profiles.map((p) => p.name).filter((n) => n !== me)],
     games,
   };
+}
+
+/**
+ * Metacritic arrives little by little (Steam gives it one game at a time).
+ * Applies what is known now to an already built snapshot, without asking Steam again.
+ */
+export function applyDetails(snap: LibrarySnapshot, details: Record<string, AppDetails>): LibrarySnapshot {
+  let changed = false;
+  const games = snap.games.map((g) => {
+    const d = details[String(g.appId)];
+    if (!d || (d.metacritic === g.metacritic && (g.genres.length || !d.genres.length))) return g;
+    changed = true;
+    const genres = d.genres.length ? [...new Set(d.genres.filter(isGenre))] : g.genres;
+    return { ...g, metacritic: d.metacritic, genres, score: combinedScore(adjustedSteamScore(g.steamPercent, g.reviewCount), d.metacritic) };
+  });
+  return changed ? { ...snap, games } : snap;
+}
+
+/** Games still waiting for Metacritic, most reviewed first (those are the ones that have it). */
+export function missingDetails(snap: LibrarySnapshot, details: Record<string, AppDetails>): number[] {
+  return snap.games.filter((g) => !g.isNonGame && !details[String(g.appId)])
+    .sort((a, b) => b.reviewCount - a.reviewCount).map((g) => g.appId);
 }

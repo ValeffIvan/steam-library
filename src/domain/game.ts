@@ -34,6 +34,13 @@ export interface Achievements {
   readonly total: number;
 }
 
+/** Hours to finish (IGDB "time to beat"). Any of them may be unknown. */
+export interface Duration {
+  readonly rushed: number | null;
+  readonly main: number | null;
+  readonly completionist: number | null;
+}
+
 export interface Game {
   readonly appId: number;
   readonly name: string;
@@ -59,6 +66,7 @@ export interface Game {
   readonly isNonGame: boolean;
   readonly imageUrl: string | null;
   readonly achievements: Achievements | null;
+  readonly duration: Duration | null;
   readonly status: PlayStatus;
 }
 

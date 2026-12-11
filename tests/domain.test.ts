@@ -31,7 +31,7 @@ describe('play status', () => {
 const game = (p: Partial<Game>): Game => ({
   appId: 1, name: 'X', owners: ['Yo'], playtimeMinutes: 0, lastPlayed: 0, steamPercent: 90, reviewCount: 50_000,
   reviewLabel: null, metacritic: null, score: 80, tags: [], genres: [], modes: [], year: 2020, description: '',
-  developers: '', isNonGame: false, imageUrl: null, achievements: null, status: 'new', ...p,
+  developers: '', isNonGame: false, imageUrl: null, achievements: null, duration: null, status: 'new', ...p,
 });
 
 describe('queryLibrary', () => {

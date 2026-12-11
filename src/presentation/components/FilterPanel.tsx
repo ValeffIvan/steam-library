@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GENRES, PLAY_MODES, PLAY_STATUSES } from '@/domain/game';
 import { DEFAULT_QUERY, type FacetCounts, type LibraryQuery, MIN_REVIEW_STEPS } from '@/domain/library-query';
 import { STATUS_LABEL, formatInt } from '../format';
@@ -23,25 +23,11 @@ export function FilterPanel({ query, facets, owners, me, tagUniverse }: Props) {
   const [tagFilter, setTagFilter] = useState('');
   const set = (change: Partial<LibraryQuery>) => go(href(withChange(query, change)));
 
-  // Search: local state + debounce, synced back when the URL changes elsewhere.
-  const [q, setQ] = useState(query.q);
-  const lastSent = useRef(query.q);
-  useEffect(() => {
-    if (query.q !== lastSent.current) { setQ(query.q); lastSent.current = query.q; }
-  }, [query.q]);
-  useEffect(() => {
-    if (q === lastSent.current) return;
-    const t = setTimeout(() => { lastSent.current = q; set({ q }); }, 250);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-
   const tags = tagUniverse.filter(([t, n]) => !HIDDEN_TAGS.has(t) && n >= 5).map(([t]) => t);
   const needle = tagFilter.trim().toLowerCase();
   let shownTags = allTags ? tags.filter((t) => !needle || t.toLowerCase().includes(needle)) : tags.slice(0, TOP_TAGS);
   shownTags = [...new Set([...query.tags, ...shownTags])];
   const sortedOwners = [me, ...owners.filter((o) => o !== me)];
-  const searchId = useId();
 
   // On mobile the panel is a modal drawer: focus moves in, Escape closes, focus returns, page doesn't scroll.
   const panelRef = useRef<HTMLElement>(null);
@@ -69,18 +55,13 @@ export function FilterPanel({ query, facets, owners, me, tagUniverse }: Props) {
   }, [filtersOpen, setFiltersOpen]);
 
   return (
+    <>
+    {filtersOpen && <div className="filters__backdrop" onClick={() => setFiltersOpen(false)} aria-hidden="true" />}
     <aside ref={panelRef} className="filters" data-open={filtersOpen || undefined} aria-label="Filtros"
       {...(filtersOpen ? { role: 'dialog', 'aria-modal': true } : {})}>
       <div className="filters__head">
         <h2 id="filters-title">Filtros</h2>
         <button type="button" className="icon-btn filters__close" onClick={() => setFiltersOpen(false)} aria-label="Cerrar filtros">✕</button>
-      </div>
-
-      <div className="search">
-        <label htmlFor={searchId} className="sr-only">Buscar juego o desarrollador</label>
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input id={searchId} type="search" value={q} maxLength={100} placeholder="Buscar juego o desarrollador…" autoComplete="off"
-          onChange={(e) => setQ(e.target.value)} />
       </div>
 
       <Group title="Estado">
@@ -139,12 +120,13 @@ export function FilterPanel({ query, facets, owners, me, tagUniverse }: Props) {
       </Group>
 
       <div className="filters__foot">
-        <button type="button" className="btn btn--ghost" onClick={() => { setQ(''); lastSent.current = ''; go(href({ ...DEFAULT_QUERY, view: query.view })); }}>
+        <button type="button" className="btn btn--ghost" onClick={() => go(href({ ...DEFAULT_QUERY, view: query.view, q: query.q }))}>
           Limpiar filtros
         </button>
         <button type="button" className="btn btn--primary filters__done" onClick={() => setFiltersOpen(false)}>Ver resultados</button>
       </div>
     </aside>
+    </>
   );
 }
 

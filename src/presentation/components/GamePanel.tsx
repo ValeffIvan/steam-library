@@ -7,7 +7,7 @@
 import Image from 'next/image';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { GameSummary } from '../game-summary';
-import { STATUS_LABEL, compact, formatInt, playtime, tier } from '../format';
+import { STATUS_LABEL, compact, formatInt, hours, playtime, tier } from '../format';
 import { Owners } from './Owners';
 import { ScoreRing } from './ScoreRing';
 
@@ -98,9 +98,13 @@ function Panel({ game: g, me, owners, onClose }: { game: GameSummary; me: string
             <Stat label="Precio">
               {loading ? <span className="skeleton" /> : live?.details?.isFree ? 'Gratis' : live?.details?.price ?? '—'}
             </Stat>
-            <Stat label="Tus horas">{g.playtimeMinutes ? playtime(g.playtimeMinutes) : '—'}<small>{STATUS_LABEL[g.status]}</small></Stat>
-            <Stat label="Logros">
-              {g.achievements ? `${g.achievements.unlocked}/${g.achievements.total}` : '—'}
+            <Stat label="Para terminarlo">
+              {hours(g.duration?.main ?? null)}
+              {g.duration && <small>Rápido {hours(g.duration.rushed)} · 100% {hours(g.duration.completionist)}</small>}
+            </Stat>
+            <Stat label="Tus horas">
+              {g.playtimeMinutes ? playtime(g.playtimeMinutes) : '—'}
+              <small>{STATUS_LABEL[g.status]}{g.achievements ? ` · logros ${g.achievements.unlocked}/${g.achievements.total}` : ''}</small>
             </Stat>
           </dl>
 

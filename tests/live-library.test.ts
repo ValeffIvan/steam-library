@@ -23,8 +23,9 @@ const store: StoreCatalogSource = { items: async (ids) => ids.map(item), tagName
 const details = (metacritic: number | null, genres: string[] = []): AppDetails =>
   ({ metacritic, metacriticUrl: null, genres, price: null, isFree: false, releaseDate: null, website: null });
 const warmed: number[][] = [];
-const appInfo: AppInfo = { known: async () => ({ 10: details(80, ['Rol']) }), warm: (ids) => { warmed.push([...ids]); } };
-const deps = { steam, store, appInfo };
+const appInfo: AppInfo = { known: async () => ({ 10: details(80, ['Rol']) }), warm: (ids) => { warmed.push([...ids]); }, version: 0 };
+const durations = { durations: async () => ({ 10: { rushed: 8, main: 12, completionist: 30 } }) };
+const deps = { steam, store, appInfo, durations };
 
 describe('live library', () => {
   it('merges profiles, keeps only my playtime, fetches my achievements', async () => {
@@ -38,6 +39,7 @@ describe('live library', () => {
     expect(snap.games.find((g) => g.appId === 20)!.playtimeMinutes).toBe(0);
     expect(snap.hiddenProfiles).toEqual(['Oculto']);
     expect(a.metacritic).toBe(80);
+    expect(a.duration?.main).toBe(12);
     // Only games nobody looked up yet are queued for Metacritic.
     expect(warmed.at(-1)).toEqual([20, 30]);
   });
@@ -157,5 +159,55 @@ describe('CachedAppInfo', () => {
     await run();
     expect(asked).toEqual([1]); // stopped after the first refusal
     expect(await info.game(2)).toMatchObject({ details: null, busy: true });
+  });
+});
+
+describe('CachedDurations', () => {
+  it('asks IGDB only for apps it never saw, and remembers unknown ones too', async () => {
+    const { CachedDurations } = await import('@/infrastructure/igdb/cached-durations');
+    const { MemoryKV } = await import('@/infrastructure/kv/memory-kv');
+    const asked: number[][] = [];
+    const inner = { durations: async (ids: readonly number[]) => { asked.push([...ids]); return { 1: { rushed: 5, main: 8, completionist: 20 } }; } };
+    const cached = new CachedDurations(inner, new MemoryKV(), () => {});
+    expect(await cached.durations([1, 2])).toEqual({ 1: { rushed: 5, main: 8, completionist: 20 } });
+    await cached.durations([1, 2, 3]);
+    expect(asked).toEqual([[1, 2], [3]]);
+  });
+});
+
+describe('applyDetails', () => {
+  it('adds Metacritic found later and recomputes the score', async () => {
+    const { applyDetails } = await import('@/application/build-snapshot');
+    const snap = await loadLiveSnapshot(deps, [ME]);
+    const b = snap.games.find((g) => g.appId === 20)!;
+    expect(b.metacritic).toBeNull();
+    const next = applyDetails(snap, { 20: details(95) });
+    const b2 = next.games.find((g) => g.appId === 20)!;
+    expect(b2.metacritic).toBe(95);
+    expect(b2.score).toBeGreaterThan(b.score!);
+    expect(applyDetails(next, { 20: details(95) })).toBe(next); // nothing new: same object (caches stay valid)
+  });
+});
+
+describe('IgdbDurations', () => {
+  it('maps Steam appIds to IGDB games and seconds to hours', async () => {
+    const { IgdbDurations } = await import('@/infrastructure/igdb/igdb-durations');
+    const original = globalThis.fetch;
+    const bodies: string[] = [];
+    globalThis.fetch = (async (url: URL, init: RequestInit) => {
+      bodies.push(String(init.body));
+      const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (url.hostname === 'id.twitch.tv') return json({ access_token: 'token-abcdefghij', expires_in: 5_000_000 });
+      if (url.pathname.endsWith('external_games')) return json([{ game: 72, uid: '620' }]);
+      return json([{ game_id: 72, hastily: 6 * 3600, normally: 8.4 * 3600, completely: 22 * 3600 }]);
+    }) as typeof fetch;
+    try {
+      const d = await new IgdbDurations('clientid1234', 'secret123456').durations([620, 400]);
+      expect(d).toEqual({ 620: { rushed: 6, main: 8.5, completionist: 22 } });
+      expect(bodies[1]).toContain('uid = ("620","400")');
+      expect(bodies[2]).toContain('game_id = (72)');
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

@@ -8,7 +8,7 @@ import { achievementRatio, type Game, type PlayMode, type PlayStatus, isPending 
 export const VIEW_IDS = ['all', 'pick', 'friends', 'played', 'almost', 'platinum', 'family'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
-export const SORT_KEYS = ['score', 'popular', 'critic', 'hours', 'recent', 'completion', 'newest', 'name'] as const;
+export const SORT_KEYS = ['score', 'popular', 'critic', 'shortest', 'longest', 'hours', 'recent', 'completion', 'newest', 'name'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export const MIN_REVIEW_STEPS = [0, 200, 2000, 20000, 100000] as const;
@@ -122,6 +122,8 @@ const SORTS: Record<SortKey, Comparator> = {
   score: byScore,
   popular: nullsLast((g) => g.reviewCount, -1, num),
   critic: nullsLast((g) => g.metacritic, -1, num),
+  shortest: nullsLast((g) => g.duration?.main, 1, num),
+  longest: nullsLast((g) => g.duration?.main, -1, num),
   hours: nullsLast((g) => g.playtimeMinutes, -1, num),
   recent: nullsLast((g) => g.lastPlayed || null, -1, num),
   completion: nullsLast((g) => achievementRatio(g.achievements), -1, num),

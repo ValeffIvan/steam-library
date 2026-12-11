@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { type Game, achievementRatio } from '@/domain/game';
 import type { LibraryQuery } from '@/domain/library-query';
-import { STATUS_LABEL, compact, lastPlayed, playtime, tier } from '../format';
+import { STATUS_LABEL, compact, hours, lastPlayed, playtime, tier } from '../format';
 import { toSummary } from '../game-summary';
 import { OpenGame } from './GamePanel';
 import { href, withChange } from '../query-params';
@@ -53,10 +53,17 @@ export function GameCard({ game: g, rank, query, me, owners, priority }: {
             <dt>Metacritic</dt>
             <dd data-tier={tier(g.metacritic)} title={g.metacritic == null ? 'Abrí el juego para buscarlo' : undefined}>{g.metacritic ?? '—'}</dd>
           </div>
-          <div className="metric">
-            <dt>Tus horas</dt>
-            <dd data-tier="none">{g.playtimeMinutes ? playtime(g.playtimeMinutes) : '—'}</dd>
-          </div>
+          {g.duration?.main != null ? (
+            <div className="metric">
+              <dt>Historia</dt>
+              <dd data-tier="none" title={`Rápido: ${hours(g.duration.rushed)} · 100%: ${hours(g.duration.completionist)}`}>{hours(g.duration.main)}</dd>
+            </div>
+          ) : (
+            <div className="metric">
+              <dt>Tus horas</dt>
+              <dd data-tier="none">{g.playtimeMinutes ? playtime(g.playtimeMinutes) : '—'}</dd>
+            </div>
+          )}
         </dl>
         {g.achievements && ratio != null && (
           <div className="ach">
