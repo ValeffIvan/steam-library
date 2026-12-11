@@ -2,8 +2,8 @@
 
 Pegás tu perfil de Steam, o el de toda tu familia, y ves la biblioteca combinada, ordenada por lo que vale la pena jugar. Cada juego muestra:
 - reseñas de Steam;
-- Metacritic;
-- duración (HowLongToBeat);
+- Metacritic (se busca en vivo y queda guardado para todos);
+- ficha de cada juego con jugadores en este momento, precio y links (Steam, Metacritic, HowLongToBeat);
 - tu tiempo jugado y tus logros;
 - de quién es.
 
@@ -22,7 +22,6 @@ npm run dev       # http://127.0.0.1:3000
 | Script | Qué hace |
 |---|---|
 | `npm test` / `npm run typecheck` / `npm run lint` | Calidad. |
-| `npm run catalog:enrich -- <perfil>` | Suma al catálogo público las notas de Metacritic y los géneros de los juegos de ese perfil. Hay que hacer commit del resultado. |
 
 Los perfiles tienen que tener los **detalles de juego públicos**. Si no, Steam no devuelve sus juegos.
 
@@ -43,7 +42,7 @@ src/
 ```
 
 - **Dependencias.** Van hacia adentro: `domain` no conoce Next ni Steam.
-- **Almacenamiento.** Los datos públicos que son iguales para todos (Metacritic, géneros, duraciones) viven en `src/infrastructure/catalog/*.json`. Lo que se trae de Steam (tienda, juegos de cada perfil, logros) se guarda en Upstash Redis, o en memoria si no está configurado. Al volver, la página carga al instante y refresca en segundo plano solo lo que cambió.
+- **Almacenamiento.** No hay datos fijos en el código: todo sale de Steam. Metacritic y los géneros se piden de a un juego (Steam limita esa consulta a ~1 cada 1,5 s): se buscan al abrir la ficha y, de a 25 por visita, en segundo plano, y quedan guardados para todos los visitantes. Lo que se trae de Steam (tienda, juegos de cada perfil, logros) se guarda en Upstash Redis, o en memoria si no está configurado. Al volver, la página carga al instante y refresca en segundo plano solo lo que cambió.
 - **Consultas mínimas.** Los logros se vuelven a pedir solo si jugaste ese juego desde la última vez. La tienda se refresca cada 3 días y se comparte entre todos los visitantes. La lista de juegos se muestra guardada y se actualiza en segundo plano cada 15 min.
 - **Filtros.** Viven en la URL: los links se pueden compartir y el servidor filtra y pagina.
 

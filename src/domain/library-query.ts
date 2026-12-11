@@ -5,14 +5,12 @@
  */
 import { achievementRatio, type Game, type PlayMode, type PlayStatus, isPending } from './game';
 
-export const VIEW_IDS = ['all', 'pick', 'short', 'friends', 'played', 'almost', 'platinum', 'family'] as const;
+export const VIEW_IDS = ['all', 'pick', 'friends', 'played', 'almost', 'platinum', 'family'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
-export const SORT_KEYS = ['score', 'popular', 'critic', 'shortest', 'longest', 'hours', 'recent', 'completion', 'newest', 'name'] as const;
+export const SORT_KEYS = ['score', 'popular', 'critic', 'hours', 'recent', 'completion', 'newest', 'name'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
-/** Upper bounds (hours) selectable for story length; null = any. */
-export const DURATION_STEPS = [3, 8, 15, 30, 50, 80] as const;
 export const MIN_REVIEW_STEPS = [0, 200, 2000, 20000, 100000] as const;
 
 export interface LibraryQuery {
@@ -23,8 +21,6 @@ export interface LibraryQuery {
   modes: PlayMode[];
   tags: string[];
   owners: string[];
-  maxHours: number | null;
-  onlyKnownDuration: boolean;
   minScore: number;
   minReviews: number;
   includeNonGames: boolean;
@@ -43,8 +39,6 @@ export const DEFAULT_QUERY: LibraryQuery = {
   modes: [],
   tags: [],
   owners: [],
-  maxHours: null,
-  onlyKnownDuration: false,
   minScore: 0,
   minReviews: 2000,
   includeNonGames: false,
@@ -66,10 +60,6 @@ interface ViewDef {
 export const VIEWS: readonly ViewDef[] = [
   { id: 'all', label: 'Todos', icon: '📚', hint: 'Toda la biblioteca combinada', defaultSort: 'score', match: () => true },
   { id: 'pick', label: 'Qué jugar', icon: '🎯', hint: 'Pendientes (sin tocar o menos de 2 h), lo mejor arriba', defaultSort: 'score', match: (g) => isPending(g) },
-  {
-    id: 'short', label: 'Cortos y buenos', icon: '⚡', hint: 'Pendientes que se terminan en 15 h o menos', defaultSort: 'score',
-    match: (g) => isPending(g) && g.duration?.main != null && g.duration.main <= 15,
-  },
   {
     id: 'friends', label: 'Con amigos', icon: '🤝', hint: 'Cooperativos y multijugador', defaultSort: 'score',
     match: (g) => g.modes.includes('Cooperativo') || g.modes.includes('Multijugador'),
@@ -111,9 +101,6 @@ function passes(g: Game, q: LibraryQuery, needle: string, ignoresPopularity: boo
   if (ignore !== 'owners' && q.owners.length && !g.owners.some((x) => q.owners.includes(x))) return false;
   if (ignore !== 'modes' && q.modes.length && !q.modes.every((x) => g.modes.includes(x))) return false;
   if (ignore !== 'tags' && q.tags.length && !q.tags.every((x) => g.tags.includes(x))) return false;
-  const main = g.duration?.main ?? null;
-  if ((q.onlyKnownDuration || q.maxHours != null) && main == null) return false;
-  if (q.maxHours != null && main != null && main > q.maxHours) return false;
   if (q.minScore > 0 && (g.score == null || g.score < q.minScore)) return false;
   if (!ignoresPopularity && g.reviewCount < q.minReviews) return false;
   return true;
@@ -135,8 +122,6 @@ const SORTS: Record<SortKey, Comparator> = {
   score: byScore,
   popular: nullsLast((g) => g.reviewCount, -1, num),
   critic: nullsLast((g) => g.metacritic, -1, num),
-  shortest: nullsLast((g) => g.duration?.main, 1, num),
-  longest: nullsLast((g) => g.duration?.main, -1, num),
   hours: nullsLast((g) => g.playtimeMinutes, -1, num),
   recent: nullsLast((g) => g.lastPlayed || null, -1, num),
   completion: nullsLast((g) => achievementRatio(g.achievements), -1, num),

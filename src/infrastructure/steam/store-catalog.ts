@@ -1,10 +1,9 @@
 /**
  * Adapters: public Steam store data (no key).
  * - IStoreBrowseService/GetItems: reviews, tags, categories, release, assets (batched).
- * - store/api/appdetails: Metacritic + genres (strictly rate limited, so cached by the caller).
  */
 import { z } from 'zod';
-import type { CriticInfo, CriticSource, StoreCatalogSource, StoreItem } from '@/application/ports';
+import type { StoreCatalogSource, StoreItem } from '@/application/ports';
 import { getJson } from '../http/http-client';
 
 const BATCH = 50;
@@ -43,17 +42,6 @@ const ItemSchema = z.object({
 // Items are validated one by one: a single odd item (removed app, id 0…) must not sink the whole batch.
 const ItemsSchema = z.object({ response: z.object({ store_items: z.array(z.unknown()).optional() }) });
 const TagsSchema = z.object({ response: z.object({ tags: z.array(z.object({ tagid: z.number(), name: z.string().max(80) })) }) });
-const AppDetailsSchema = z.record(z.string(), z.object({
-  success: z.boolean(),
-  data: z.union([
-    z.object({
-      metacritic: z.object({ score: z.number() }).optional(),
-      genres: z.array(z.object({ description: z.string().max(60) })).optional(),
-    }),
-    z.array(z.unknown()),
-  ]).optional(),
-}));
-
 function imageUrl(assets: z.infer<typeof ItemSchema>['assets']): string | null {
   const fmt = assets?.asset_url_format;
   const file = assets?.header ?? assets?.main_capsule;
@@ -108,20 +96,5 @@ export class SteamStoreCatalog implements StoreCatalogSource {
   async tagNames(): Promise<Record<number, string>> {
     const r = await getJson(`https://api.steampowered.com/IStoreService/GetTagList/v1/?language=${this.language}`, TagsSchema);
     return Object.fromEntries((r?.response.tags ?? []).map((t) => [t.tagid, t.name]));
-  }
-}
-
-export class SteamAppDetailsCritic implements CriticSource {
-  async info(appId: number): Promise<CriticInfo | null> {
-    if (!Number.isInteger(appId) || appId <= 0) return null;
-    const r = await getJson(
-      `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=metacritic,genres&l=spanish`,
-      AppDetailsSchema,
-      { emptyOn: [400, 403, 404] },
-    );
-    const entry = r?.[String(appId)];
-    if (!entry) return null;
-    const data = entry.data && !Array.isArray(entry.data) ? entry.data : {};
-    return { metacritic: data.metacritic?.score ?? null, genres: (data.genres ?? []).map((g) => g.description) };
   }
 }

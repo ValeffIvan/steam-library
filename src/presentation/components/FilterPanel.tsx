@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import { GENRES, PLAY_MODES, PLAY_STATUSES } from '@/domain/game';
-import { DEFAULT_QUERY, DURATION_STEPS, type FacetCounts, type LibraryQuery, MIN_REVIEW_STEPS } from '@/domain/library-query';
+import { DEFAULT_QUERY, type FacetCounts, type LibraryQuery, MIN_REVIEW_STEPS } from '@/domain/library-query';
 import { STATUS_LABEL, formatInt } from '../format';
 import { href, toggle, withChange } from '../query-params';
 import { useNav } from './navigation';
@@ -36,7 +36,6 @@ export function FilterPanel({ query, facets, owners, me, tagUniverse }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  const durIndex = query.maxHours == null ? DURATION_STEPS.length : DURATION_STEPS.indexOf(query.maxHours as (typeof DURATION_STEPS)[number]);
   const tags = tagUniverse.filter(([t, n]) => !HIDDEN_TAGS.has(t) && n >= 5).map(([t]) => t);
   const needle = tagFilter.trim().toLowerCase();
   let shownTags = allTags ? tags.filter((t) => !needle || t.toLowerCase().includes(needle)) : tags.slice(0, TOP_TAGS);
@@ -108,19 +107,6 @@ export function FilterPanel({ query, facets, owners, me, tagUniverse }: Props) {
         )}
         <Chips values={shownTags} selected={query.tags} counts={facets.tags} hideZero
           onToggle={(v) => set({ tags: toggle(query.tags, v) })} />
-      </Group>
-
-      <Group title="Duración de la historia">
-        <div className="range">
-          <input type="range" min={0} max={DURATION_STEPS.length} value={durIndex} aria-label="Duración máxima de la historia"
-            aria-valuetext={durIndex === DURATION_STEPS.length ? 'Cualquiera' : `Hasta ${DURATION_STEPS[durIndex]} horas`}
-            onChange={(e) => { const i = Number(e.target.value); set({ maxHours: i >= DURATION_STEPS.length ? null : DURATION_STEPS[i] }); }} />
-          <output>{durIndex === DURATION_STEPS.length ? 'Cualquiera' : `≤ ${DURATION_STEPS[durIndex]} h`}</output>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={query.onlyKnownDuration} onChange={(e) => set({ onlyKnownDuration: e.target.checked })} />
-          Solo con duración conocida
-        </label>
       </Group>
 
       <Group title="Puntaje mínimo">

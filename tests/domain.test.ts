@@ -31,13 +31,13 @@ describe('play status', () => {
 const game = (p: Partial<Game>): Game => ({
   appId: 1, name: 'X', owners: ['Yo'], playtimeMinutes: 0, lastPlayed: 0, steamPercent: 90, reviewCount: 50_000,
   reviewLabel: null, metacritic: null, score: 80, tags: [], genres: [], modes: [], year: 2020, description: '',
-  developers: '', isNonGame: false, imageUrl: null, achievements: null, duration: null, status: 'new', ...p,
+  developers: '', isNonGame: false, imageUrl: null, achievements: null, status: 'new', ...p,
 });
 
 describe('queryLibrary', () => {
   const games = [
     game({ appId: 1, name: 'Pokémon', genres: ['Rol'], modes: ['Un jugador', 'Cooperativo'], score: 90 }),
-    game({ appId: 2, name: 'Doom', genres: ['Acción'], modes: ['Un jugador'], score: 85, duration: { main: 12, extra: 20, completionist: 30 } }),
+    game({ appId: 2, name: 'Doom', genres: ['Acción'], modes: ['Un jugador'], score: 85, playtimeMinutes: 600 }),
     game({ appId: 3, name: 'Tiny', genres: ['Rol'], reviewCount: 10, score: 99 }),
     game({ appId: 4, name: 'Beta', isNonGame: true }),
   ];
@@ -58,7 +58,7 @@ describe('queryLibrary', () => {
     const r = queryLibrary(games, 'Yo', { ...q, genres: ['Rol'] });
     expect(r.facets.genres['Acción']).toBe(1);
   });
-  it('max hours filter', () => {
-    expect(queryLibrary(games, 'Yo', { ...q, maxHours: 15, onlyKnownDuration: true }).items.map((g) => g.appId)).toEqual([2]);
+  it('sorts by hours played', () => {
+    expect(queryLibrary(games, 'Yo', { ...q, sort: 'hours' }).items.map((g) => g.appId)).toEqual([2, 1]);
   });
 });

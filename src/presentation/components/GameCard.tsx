@@ -2,33 +2,32 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { type Game, achievementRatio } from '@/domain/game';
 import type { LibraryQuery } from '@/domain/library-query';
-import { STATUS_LABEL, compact, hours, playtime, tier } from '../format';
+import { STATUS_LABEL, compact, lastPlayed, playtime, tier } from '../format';
+import { toSummary } from '../game-summary';
+import { OpenGame } from './GamePanel';
 import { href, withChange } from '../query-params';
 import { Owners } from './Owners';
 import { ScoreRing } from './ScoreRing';
-
-const storeUrl = (appId: number) => `https://store.steampowered.com/app/${appId}`;
 
 export function GameCard({ game: g, rank, query, me, owners, priority }: {
   game: Game; rank: number; query: LibraryQuery; me: string; owners: readonly string[]; priority?: boolean;
 }) {
   const ratio = achievementRatio(g.achievements);
+  const summary = toSummary(g);
   const chips = [...g.genres, ...g.tags.filter((t) => !(g.genres as readonly string[]).includes(t))].slice(0, 4);
   return (
     <article className="card">
-      <a className="card__thumb" href={storeUrl(g.appId)} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+      <OpenGame game={summary} className="card__thumb" decorative>
         {g.imageUrl ? (
           <Image src={g.imageUrl} alt="" width={460} height={215} sizes="(max-width: 700px) 100vw, 460px" priority={priority} />
         ) : <span className="card__noimg" aria-hidden="true">🎮</span>}
         <span className="status" data-status={g.status}>{STATUS_LABEL[g.status]}</span>
         <ScoreRing score={g.score} className="card__ring" />
         <span className="card__rank" aria-hidden="true">#{rank}</span>
-      </a>
+      </OpenGame>
       <div className="card__body">
         <h3 className="card__title">
-          <a href={storeUrl(g.appId)} target="_blank" rel="noopener noreferrer" title={g.description || undefined}>
-            {g.name}<span className="sr-only"> (abre Steam en otra pestaña)</span>
-          </a>
+          <OpenGame game={summary}>{g.name}</OpenGame>
         </h3>
         <p className="sr-only">{g.score != null ? `Puntaje ${Math.round(g.score)} de 100. ` : ''}Estado: {STATUS_LABEL[g.status]}.</p>
         <p className="card__sub">{[g.year, g.developers].filter(Boolean).join(' · ') || ' '}</p>
@@ -52,13 +51,11 @@ export function GameCard({ game: g, rank, query, me, owners, priority }: {
           </div>
           <div className="metric">
             <dt>Metacritic</dt>
-            <dd data-tier={tier(g.metacritic)}>{g.metacritic ?? '—'}</dd>
+            <dd data-tier={tier(g.metacritic)} title={g.metacritic == null ? 'Abrí el juego para buscarlo' : undefined}>{g.metacritic ?? '—'}</dd>
           </div>
           <div className="metric">
-            <dt>Historia</dt>
-            <dd data-tier="none" title={g.duration ? `Historia + extras: ${hours(g.duration.extra)} · 100%: ${hours(g.duration.completionist)}` : 'Sin dato de HowLongToBeat'}>
-              {hours(g.duration?.main ?? null)}
-            </dd>
+            <dt>Tus horas</dt>
+            <dd data-tier="none">{g.playtimeMinutes ? playtime(g.playtimeMinutes) : '—'}</dd>
           </div>
         </dl>
         {g.achievements && ratio != null && (
@@ -71,7 +68,7 @@ export function GameCard({ game: g, rank, query, me, owners, priority }: {
           </div>
         )}
         <div className="card__foot">
-          <span>{g.playtimeMinutes ? `Jugaste ${playtime(g.playtimeMinutes)}` : 'Nunca lo abriste'}</span>
+          <span>{g.lastPlayed ? `Última vez ${lastPlayed(g.lastPlayed)}` : g.playtimeMinutes ? 'Jugado' : 'Nunca lo abriste'}</span>
           <Owners names={g.owners} me={me} all={owners} />
         </div>
       </div>

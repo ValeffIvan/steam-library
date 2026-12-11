@@ -3,11 +3,11 @@
  * Pure: everything it needs is passed in.
  */
 import {
-  type Achievements, type Duration, type Game, GENRES, type Genre, type LibrarySnapshot, type PlayMode,
+  type Achievements, type Game, GENRES, type Genre, type LibrarySnapshot, type PlayMode,
   derivePlayStatus,
 } from '@/domain/game';
 import { adjustedSteamScore, combinedScore } from '@/domain/scoring';
-import type { CriticInfo, OwnedGame, Profile, StoreItem } from './ports';
+import type { AppDetails, OwnedGame, Profile, StoreItem } from './ports';
 
 export interface RawLibraries {
   me: string; // steamId
@@ -20,8 +20,8 @@ export interface RawData {
   achievements: Record<string, Achievements>;
   store: Record<string, StoreItem>;
   tagNames: Record<string, string>;
-  critic: Record<string, CriticInfo>;
-  durations: Record<string, Duration>;
+  /** Per-app details known so far (Metacritic, genres); grows as people look games up. */
+  details: Record<string, AppDetails>;
   /** Hours on family-shared games are not in the API; kept from earlier syncs. */
   familyPlaytime: Record<string, { playtimeMinutes: number; lastPlayed: number }>;
 }
@@ -64,7 +64,7 @@ export function buildSnapshot(raw: RawData, now: Date = new Date()): LibrarySnap
   for (const [appId, e] of merged) {
     const key = String(appId);
     const s = raw.store[key];
-    const critic = raw.critic[key];
+    const critic = raw.details[key];
     const fam = raw.familyPlaytime[key];
     const playtimeMinutes = e.mine?.playtimeMinutes || fam?.playtimeMinutes || 0;
     const lastPlayed = e.mine?.lastPlayed || fam?.lastPlayed || 0;
@@ -74,7 +74,6 @@ export function buildSnapshot(raw: RawData, now: Date = new Date()): LibrarySnap
     const steamAdj = adjustedSteamScore(s?.percentPositive ?? null, s?.reviewCount ?? 0);
     const cats = new Set(s?.playerCategoryIds ?? []);
     const genreSource = critic?.genres?.length ? critic.genres : tags;
-    const d = raw.durations[key];
     const name = s?.name || e.name;
 
     games.push({
@@ -97,7 +96,6 @@ export function buildSnapshot(raw: RawData, now: Date = new Date()): LibrarySnap
       isNonGame: !s || s.type !== 0 || NON_GAME.test(name),
       imageUrl: s?.imageUrl ?? null,
       achievements,
-      duration: d && (d.main != null || d.completionist != null) ? d : null,
       status: derivePlayStatus(playtimeMinutes, achievements),
     });
   }

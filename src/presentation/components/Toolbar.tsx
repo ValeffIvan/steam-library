@@ -9,8 +9,6 @@ const SORT_LABEL: Record<SortKey, string> = {
   score: 'Mejor puntaje',
   popular: 'Más populares',
   critic: 'Mejor Metacritic',
-  shortest: 'Más cortos primero',
-  longest: 'Más largos primero',
   hours: 'Más horas jugadas',
   recent: 'Jugados hace poco',
   completion: 'Más cerca del 100%',

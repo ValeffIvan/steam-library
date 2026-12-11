@@ -14,11 +14,11 @@ describe('parseQuery (untrusted input)', () => {
     expect(q.tags.length).toBeLessThanOrEqual(20);
   });
   it('round-trips through the URL', () => {
-    const q = parseQuery({ v: 'pick', g: ['Rol', 'Rol'], st: 'played', h: '15', sort: 'shortest' });
+    const q = parseQuery({ v: 'pick', g: ['Rol', 'Rol'], st: 'played', sort: 'hours' });
     expect(q.genres).toEqual(['Rol']);
     const back = parseQuery(Object.fromEntries(new URL(href(q), 'http://x').searchParams.entries()));
     expect(back.view).toBe('pick');
-    expect(back.maxHours).toBe(15);
+    expect(back.sort).toBe('hours');
     expect(href(DEFAULT_QUERY)).toBe('?');
   });
 });

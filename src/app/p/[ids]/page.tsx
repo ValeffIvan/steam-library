@@ -7,6 +7,7 @@ import { MAX_ACHIEVEMENT_GAMES as MAX_ACHIEVEMENTS, MAX_PROFILES, isSteamId } fr
 import { DEFAULT_QUERY, viewDef } from '@/domain/library-query';
 import { FilterPanel } from '@/presentation/components/FilterPanel';
 import { GameCard } from '@/presentation/components/GameCard';
+import { GamePanelProvider } from '@/presentation/components/GamePanel';
 import { ActiveFilters, GameTable, LoadMore, ViewTabs, countActive } from '@/presentation/components/LibraryChrome';
 import { NavProvider, Results } from '@/presentation/components/navigation';
 import { type Layout, Toolbar } from '@/presentation/components/Toolbar';
@@ -20,6 +21,9 @@ function parseIds(raw: string): string[] | null {
   const ids = decodeURIComponent(raw).split('-');
   return ids.length <= MAX_PROFILES && ids.every(isSteamId) ? ids : null;
 }
+
+// Leaves time for after(): looking up Metacritic for a batch of new games in the background.
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: 'Biblioteca · ¿qué jugamos hoy?' };
 
@@ -42,12 +46,13 @@ export default async function Page({ params, searchParams }: Props) {
 
   return (
     <NavProvider>
+      <GamePanelProvider me={data.me} owners={data.owners}>
       <header className="hero">
         <p className="eyebrow"><Link href="/" className="eyebrow__home">← Otro perfil</Link><span aria-hidden="true" className="dot" />Steam · {data.me}</p>
         <h1>¿Qué juego <span>jugamos hoy?</span></h1>
         <p className="lead">
           {familyCount > 0 ? `La biblioteca de ${data.me} y ${plural(familyCount, 'perfil más', 'perfiles más')} combinadas` : `La biblioteca de ${data.me}`},
-          con reseñas de Steam, Metacritic, HowLongToBeat y logros.
+          con reseñas de Steam, Metacritic y logros. Tocá un juego para ver su ficha.
         </p>
         {data.hiddenProfiles.length > 0 && (
           <p className="notice" role="status">No pudimos ver la biblioteca de {data.hiddenProfiles.join(', ')}: tiene los detalles de juego privados.</p>
@@ -94,9 +99,10 @@ export default async function Page({ params, searchParams }: Props) {
 
       <footer className="note">
         Puntaje = reseñas de Steam ajustadas por cantidad (65%) + Metacritic (35%) cuando existe. Sin tocar &lt; 15 min · Probado &lt; 2 h ·
-        Jugado ≥ 2 h · Platino = todos los logros (de tus {MAX_ACHIEVEMENTS} juegos más jugados). Duración: HowLongToBeat, cuando hay dato.
-        Datos de Steam de hace un momento; se actualizan cada 20 minutos.
+        Jugado ≥ 2 h · Platino = todos los logros (de tus {MAX_ACHIEVEMENTS} juegos más jugados).
+        Steam da Metacritic de a un juego por vez: se va completando solo con cada visita y al abrir cada ficha, y queda guardado para todos.
       </footer>
+      </GamePanelProvider>
     </NavProvider>
   );
 }

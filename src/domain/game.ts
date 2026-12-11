@@ -34,13 +34,6 @@ export interface Achievements {
   readonly total: number;
 }
 
-/** Hours, from HowLongToBeat. Any of them may be unknown. */
-export interface Duration {
-  readonly main: number | null;
-  readonly extra: number | null;
-  readonly completionist: number | null;
-}
-
 export interface Game {
   readonly appId: number;
   readonly name: string;
@@ -52,6 +45,7 @@ export interface Game {
   readonly steamPercent: number | null;
   readonly reviewCount: number;
   readonly reviewLabel: string | null;
+  /** Known only once someone looked the game up (shared cache); null until then. */
   readonly metacritic: number | null;
   /** Combined 0–100 score, null when there is no review data at all. */
   readonly score: number | null;
@@ -65,7 +59,6 @@ export interface Game {
   readonly isNonGame: boolean;
   readonly imageUrl: string | null;
   readonly achievements: Achievements | null;
-  readonly duration: Duration | null;
   readonly status: PlayStatus;
 }
 

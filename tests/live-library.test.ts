@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PrivateLibraryError, TooManyProfilesError } from '@/application/errors';
 import { loadLiveSnapshot, resolveProfileInput } from '@/application/live-library';
-import type { SteamAccountSource, StoreCatalogSource, StoreItem } from '@/application/ports';
+import type { AppDetails, AppInfo, SteamAccountSource, StoreCatalogSource, StoreItem } from '@/application/ports';
 import { TtlCache } from '@/infrastructure/cache/ttl-cache';
 
 const ME = '76561198000000001';
@@ -20,7 +20,11 @@ const item = (appId: number): StoreItem => ({
   tagIds: [], playerCategoryIds: [2], releaseYear: 2020, description: '', developers: [], imageUrl: null,
 });
 const store: StoreCatalogSource = { items: async (ids) => ids.map(item), tagNames: async () => ({}) };
-const deps = { steam, store, catalog: { critic: { 10: { metacritic: 80, genres: ['Rol'] } }, durations: {} } };
+const details = (metacritic: number | null, genres: string[] = []): AppDetails =>
+  ({ metacritic, metacriticUrl: null, genres, price: null, isFree: false, releaseDate: null, website: null });
+const warmed: number[][] = [];
+const appInfo: AppInfo = { known: async () => ({ 10: details(80, ['Rol']) }), warm: (ids) => { warmed.push([...ids]); } };
+const deps = { steam, store, appInfo };
 
 describe('live library', () => {
   it('merges profiles, keeps only my playtime, fetches my achievements', async () => {
@@ -33,6 +37,9 @@ describe('live library', () => {
     expect(snap.games.find((g) => g.appId === 20)!.owners).toEqual(['Yo', 'Hermana']);
     expect(snap.games.find((g) => g.appId === 20)!.playtimeMinutes).toBe(0);
     expect(snap.hiddenProfiles).toEqual(['Oculto']);
+    expect(a.metacritic).toBe(80);
+    // Only games nobody looked up yet are queued for Metacritic.
+    expect(warmed.at(-1)).toEqual([20, 30]);
   });
   it('fails clearly when your own library is private', async () => {
     await expect(loadLiveSnapshot(deps, [HIDDEN])).rejects.toBeInstanceOf(PrivateLibraryError);
@@ -110,5 +117,45 @@ describe('SteamStoreCatalog', () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+});
+
+describe('CachedAppInfo', () => {
+  const setup = async (fail = false) => {
+    const { CachedAppInfo } = await import('@/infrastructure/steam/cached-app-info');
+    const { MemoryKV } = await import('@/infrastructure/kv/memory-kv');
+    const asked: number[] = [];
+    const source = { details: async (id: number) => { asked.push(id); if (fail) throw new Error('429'); return details(id === 1 ? 90 : null); } };
+    const tasks: Array<() => Promise<unknown>> = [];
+    const info = new CachedAppInfo(source, { currentPlayers: async () => 1234 }, new MemoryKV(), (t) => { tasks.push(t); });
+    const run = async () => { while (tasks.length) await tasks.shift()!(); };
+    return { info, asked, run };
+  };
+
+  it('looks each app up once, in the background, and shares it', async () => {
+    const { info, asked, run } = await setup();
+    expect(await info.known([1, 2])).toEqual({});
+    info.warm([1, 2]);
+    expect(asked).toEqual([]); // nothing before the response
+    await run();
+    expect(asked).toEqual([1, 2]);
+    expect((await info.known([1, 2]))['1'].metacritic).toBe(90);
+    info.warm([1, 2]);
+    await run();
+    expect(asked).toEqual([1, 2]); // already known: no new requests
+  });
+  it('the game panel uses saved data, or looks it up live', async () => {
+    const { info, asked } = await setup();
+    const first = await info.game(1);
+    expect(first).toMatchObject({ players: 1234, busy: false, details: { metacritic: 90 } });
+    await info.game(1);
+    expect(asked).toEqual([1]);
+  });
+  it('stops and reports busy when Steam rate limits', async () => {
+    const { info, asked, run } = await setup(true);
+    info.warm([1, 2, 3]);
+    await run();
+    expect(asked).toEqual([1]); // stopped after the first refusal
+    expect(await info.game(2)).toMatchObject({ details: null, busy: true });
   });
 });

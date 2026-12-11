@@ -51,14 +51,36 @@ export interface StoreCatalogSource {
   tagNames(): Promise<Record<number, string>>;
 }
 
-export interface CriticInfo {
+/** Per-game store page data that Steam only gives one app at a time. */
+export interface AppDetails {
   metacritic: number | null;
+  metacriticUrl: string | null;
   genres: string[];
+  price: string | null;
+  isFree: boolean;
+  releaseDate: string | null;
+  website: string | null;
 }
 
-/** Slow, rate-limited source: only asked about apps it has not seen yet. */
-export interface CriticSource {
-  info(appId: number): Promise<CriticInfo | null>;
+/** Steam's per-app endpoint: slow and rate limited (~1 request every 1.5 s). */
+export interface AppDetailsSource {
+  /** null when the app has no store page. Throws when Steam is rate limiting. */
+  details(appId: number): Promise<AppDetails | null>;
+}
+
+export interface PlayerCountSource {
+  /** People playing right now; null when unknown. */
+  currentPlayers(appId: number): Promise<number | null>;
+}
+
+/**
+ * Shared, persistent knowledge about apps (same for every visitor). Reading what
+ * is already known is cheap; unknown apps are looked up slowly in the background.
+ */
+export interface AppInfo {
+  known(appIds: readonly number[]): Promise<Record<string, AppDetails>>;
+  /** Looks up some of these (in order) after the response; each one only once ever. */
+  warm(appIds: readonly number[]): void;
 }
 
 /** Persistent key-value storage (Redis in production, memory in dev/tests). */

@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { PLAY_MODES, PLAY_STATUSES } from '@/domain/game';
 import {
-  DEFAULT_LIMIT, DEFAULT_QUERY, DURATION_STEPS, type LibraryQuery, MAX_LIMIT, MIN_REVIEW_STEPS, SORT_KEYS, VIEW_IDS,
+  DEFAULT_LIMIT, DEFAULT_QUERY, type LibraryQuery, MAX_LIMIT, MIN_REVIEW_STEPS, SORT_KEYS, VIEW_IDS,
 } from '@/domain/library-query';
 
 export type RawParams = Record<string, string | string[] | undefined>;
@@ -35,8 +35,6 @@ const ParamsSchema = z.object({
   m: list(z.enum(PLAY_MODES)),
   t: list(text(80).min(1)),
   o: list(text(64).min(1)),
-  h: oneOf(DURATION_STEPS, null),
-  hk: z.preprocess(first, z.unknown()).transform((v) => v === '1'),
   s: z.preprocess(first, z.unknown()).transform((v) => {
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 && n <= 95 && n % 5 === 0 ? n : 0;
@@ -60,8 +58,6 @@ export function parseQuery(params: RawParams): LibraryQuery {
     modes: p.m,
     tags: p.t,
     owners: p.o,
-    maxHours: p.h,
-    onlyKnownDuration: p.hk,
     minScore: p.s,
     minReviews: p.r ?? DEFAULT_QUERY.minReviews,
     includeNonGames: p.x,
@@ -81,8 +77,6 @@ export function toSearchParams(q: LibraryQuery): URLSearchParams {
   q.modes.forEach((x) => sp.append('m', x));
   q.tags.forEach((x) => sp.append('t', x));
   q.owners.forEach((x) => sp.append('o', x));
-  if (q.maxHours != null) sp.set('h', String(q.maxHours));
-  if (q.onlyKnownDuration) sp.set('hk', '1');
   if (q.minScore) sp.set('s', String(q.minScore));
   if (q.minReviews !== d.minReviews) sp.set('r', String(q.minReviews));
   if (q.includeNonGames) sp.set('x', '1');

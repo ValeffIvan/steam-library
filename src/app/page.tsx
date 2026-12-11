@@ -19,7 +19,7 @@ export default async function Home() {
       <h1 className="landing__title">¿Qué juego <span>jugamos hoy?</span></h1>
       <p className="lead">
         Pegá tu perfil de Steam y mirá toda tu biblioteca, o la de tu familia combinada, ordenada por lo que vale la pena:
-        reseñas de Steam, Metacritic, duración de la historia y tus logros.
+        reseñas de Steam, Metacritic y tus logros. Cada juego tiene su ficha con jugadores, precio y más.
       </p>
       {last && (
         <Link href={last.path} className="resume">

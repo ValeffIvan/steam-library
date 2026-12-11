@@ -11,7 +11,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 // hundred Steam API calls, so lookups and library loads are capped. Cached views
 // are cheap, but they still count: the limit is generous for a human.
 const WINDOW_MS = 60_000;
-const LIMITS = { lookup: 12, library: 60 } as const;
+const LIMITS = { lookup: 12, library: 60, game: 90 } as const;
 const hits = new Map<string, { n: number; reset: number }>();
 
 function limited(key: string, max: number): boolean {
@@ -24,7 +24,8 @@ function limited(key: string, max: number): boolean {
 
 export function proxy(request: NextRequest) {
   const ip = request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
-  const kind = request.method === 'POST' ? 'lookup' : request.nextUrl.pathname.startsWith('/p/') ? 'library' : null;
+  const path = request.nextUrl.pathname;
+  const kind = request.method === 'POST' ? 'lookup' : path.startsWith('/p/') ? 'library' : path.startsWith('/api/game/') ? 'game' : null;
   if (kind && limited(`${kind}:${ip}`, LIMITS[kind])) {
     return new NextResponse('Demasiadas consultas. Esperá un minuto y probá de nuevo.', {
       status: 429, headers: { 'Retry-After': '60', 'Content-Type': 'text/plain; charset=utf-8' },
@@ -58,7 +59,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
+      source: '/((?!_next/static|_next/image|favicon.ico).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

@@ -10,7 +10,8 @@ import type { Defer, KeyValueStore } from '@/application/ports';
 import type { LibrarySnapshot } from '@/domain/game';
 import type { LibraryQuery } from '@/domain/library-query';
 import { TtlCache } from '@/infrastructure/cache/ttl-cache';
-import { catalog } from '@/infrastructure/catalog';
+import { SteamAppDetails, SteamPlayerCount } from '@/infrastructure/steam/app-details';
+import { CachedAppInfo } from '@/infrastructure/steam/cached-app-info';
 import { loadSteamKey } from '@/infrastructure/config';
 import { MemoryKV } from '@/infrastructure/kv/memory-kv';
 import { UpstashKV } from '@/infrastructure/kv/upstash-kv';
@@ -41,6 +42,7 @@ function steamApi(): PersistentSteamAccount {
 }
 
 const store = new CachedStoreCatalog(new SteamStoreCatalog(), kv, defer);
+const appInfo = new CachedAppInfo(new SteamAppDetails(), new SteamPlayerCount(), kv, defer);
 // Built libraries stay in memory briefly so filter changes are instant.
 const libraries = new TtlCache<string, LibrarySnapshot>(300, 5 * 60 * 1000);
 
@@ -48,7 +50,12 @@ export const library = {
   resolve: (input: string) => resolveProfileInput(steamApi(), input),
   browse: async (steamIds: readonly string[], query: LibraryQuery) => {
     const snap = await libraries.getOrLoad(steamIds.join('-'), () =>
-      loadLiveSnapshot({ steam: steamApi(), store, catalog }, steamIds));
+      loadLiveSnapshot({ steam: steamApi(), store, appInfo }, steamIds));
     return browseLibrary(snap, query);
   },
+};
+
+/** The game panel: shared details (live lookup if nobody asked before) + players right now. */
+export const games = {
+  info: (appId: number) => appInfo.game(appId),
 };
