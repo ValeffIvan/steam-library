@@ -12,8 +12,8 @@ const IMAGE_BASE = 'https://shared.fastly.steamstatic.com/store_item_assets/';
 const SAFE_ASSET = /^(?!.*\.\.)[\w./-]+$/;
 
 const ItemSchema = z.object({
-  appid: z.number().int().positive().optional(),
-  id: z.number().int().positive().optional(),
+  appid: z.number().int().nonnegative().optional(),
+  id: z.number().int().nonnegative().optional(),
   name: z.string().max(300).optional(),
   type: z.number().optional(),
   visible: z.boolean().optional(),
@@ -40,7 +40,8 @@ const ItemSchema = z.object({
     main_capsule: z.string().optional(),
   }).optional(),
 });
-const ItemsSchema = z.object({ response: z.object({ store_items: z.array(ItemSchema).optional() }) });
+// Items are validated one by one: a single odd item (removed app, id 0…) must not sink the whole batch.
+const ItemsSchema = z.object({ response: z.object({ store_items: z.array(z.unknown()).optional() }) });
 const TagsSchema = z.object({ response: z.object({ tags: z.array(z.object({ tagid: z.number(), name: z.string().max(80) })) }) });
 const AppDetailsSchema = z.record(z.string(), z.object({
   success: z.boolean(),
@@ -76,7 +77,10 @@ export class SteamStoreCatalog implements StoreCatalogSource {
       };
       const url = 'https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + encodeURIComponent(JSON.stringify(input));
       const r = await getJson(url, ItemsSchema);
-      for (const it of r?.response.store_items ?? []) {
+      for (const raw of r?.response.store_items ?? []) {
+        const parsed = ItemSchema.safeParse(raw);
+        if (!parsed.success) continue;
+        const it = parsed.data;
         const appId = it.appid ?? it.id;
         if (!appId) continue;
         const rv = it.reviews?.summary_filtered;

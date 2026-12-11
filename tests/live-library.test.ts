@@ -94,3 +94,21 @@ describe('persistence', () => {
     expect(fetched).toEqual([[1, 2], [3]]);
   });
 });
+
+describe('SteamStoreCatalog', () => {
+  it('skips odd items instead of failing the whole batch', async () => {
+    const { SteamStoreCatalog } = await import('@/infrastructure/steam/store-catalog');
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ response: { store_items: [
+      { id: 0, success: 2 },
+      { appid: 70, name: 'Half-Life', type: 0, visible: true, reviews: { summary_filtered: { review_count: 5, percent_positive: 95 } } },
+      { appid: 'bad' },
+    ] } }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+    try {
+      const items = await new SteamStoreCatalog().items([70, 71]);
+      expect(items.map((i) => i.appId)).toEqual([70]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
